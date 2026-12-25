@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +54,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0F1219)) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(20.dp),
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -81,6 +84,7 @@ class MainActivity : ComponentActivity() {
                                 onRefreshClick = { checkPermissions() }
                             )
                         }
+                        InstructionsAndSettings()
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
@@ -90,7 +94,7 @@ class MainActivity : ComponentActivity() {
                             Button(
                                 onClick = {
                                     if (allGranted) {
-                                        startService(Intent(this@MainActivity, OverlayService::class.java).apply { action = OverlayService.ACTION_START })
+                                        startForegroundService(Intent(this@MainActivity, OverlayService::class.java).apply { action = OverlayService.ACTION_START })
                                     }
                                 },
                                 enabled = allGranted,
@@ -179,5 +183,42 @@ private fun PermissionCard(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun InstructionsAndSettings() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = context.getSharedPreferences(OverlayService.PREFS, Context.MODE_PRIVATE)
+    var targetSize by mutableStateOf(prefs.getInt("targetSizeDp", 72).toFloat())
+    var barScale by mutableStateOf(prefs.getFloat("barScale", 1.0f))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("Common settings", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00F0FF))
+        Text("Target size: ${targetSize.toInt()}", fontSize = 13.sp, color = Color(0xFF8B949E))
+        Slider(
+            value = targetSize,
+            onValueChange = {
+                targetSize = it
+                prefs.edit().putInt("targetSizeDp", it.toInt()).apply()
+            },
+            valueRange = 40f..120f
+        )
+        Text("Control bar size", fontSize = 13.sp, color = Color(0xFF8B949E))
+        Slider(
+            value = barScale,
+            onValueChange = {
+                barScale = it
+                prefs.edit().putFloat("barScale", it).apply()
+            },
+            valueRange = 0.6f..1.6f
+        )
+        Text("Instructions", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00F0FF))
+        Text(
+            "▶ Play clicking   + Add tap target   ↷ Add swipe target\n" +
+                "− Remove last target   ⚙ Settings (interval, stop after, anti-detection, configurations)\n" +
+                "✥ Drag to move panel. Drag a target to position it; tap a target to set its delay.",
+            fontSize = 13.sp, color = Color(0xFF8B949E)
+        )
     }
 }

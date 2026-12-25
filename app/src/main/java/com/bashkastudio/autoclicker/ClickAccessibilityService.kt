@@ -32,4 +32,17 @@ class ClickAccessibilityService : AccessibilityService() {
             .build()
         dispatchGesture(gesture, null, null)
     }
+
+    fun dispatchSwipeAt(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long) {
+        val path = Path().apply {
+            moveTo(x1, y1)
+            lineTo(x2, y2)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(
+                GestureDescription.StrokeDescription(path, 0L, durationMs.coerceAtLeast(40L))
+            )
+            .build()
+        dispatchGesture(gesture, null, null)
+    }
 }
