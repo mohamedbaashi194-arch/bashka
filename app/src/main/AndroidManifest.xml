@@ -22,17 +22,12 @@
         </activity>
 
         <service
-            android:name=".service.FloatingOverlayService"
+            android:name=".OverlayService"
             android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Authorized cross-app UI testing overlay controls" />
-        </service>
+            android:exported="false" />
 
         <service
-            android:name=".service.BashkaAccessibilityService"
+            android:name=".ClickAccessibilityService"
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

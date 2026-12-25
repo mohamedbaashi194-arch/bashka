@@ -1,13 +1,18 @@
 package com.bashkastudio.autoclicker
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,65 +20,106 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.bashkastudio.autoclicker.model.ExecutionState
-import com.bashkastudio.autoclicker.model.OverlayController
-import com.bashkastudio.autoclicker.service.BashkaAccessibilityService
-import com.bashkastudio.autoclicker.service.FloatingOverlayService
-import com.bashkastudio.autoclicker.ui.theme.BashkaBlack
-import com.bashkastudio.autoclicker.ui.theme.BashkaDanger
-import com.bashkastudio.autoclicker.ui.theme.BashkaGold
-import com.bashkastudio.autoclicker.ui.theme.BashkaGoldBright
-import com.bashkastudio.autoclicker.ui.theme.BashkaSurface
-import com.bashkastudio.autoclicker.ui.theme.BashkaTheme
+import androidx.compose.ui.unit.sp
 
 class MainActivity : ComponentActivity() {
 
+    private var isOverlayGranted by mutableStateOf(false)
+    private var isAccessibilityGranted by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        checkPermissions()
         setContent {
-            BashkaTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = BashkaBlack) {
-                    BashkaDashboard(
-                        hasOverlayPermission = { Settings.canDrawOverlays(this) },
-                        onRequestOverlay = {
-                            val intent = Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:$packageName")
-                            )
-                            startActivity(intent)
-                        },
-                        onRequestAccessibility = {
-                            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        },
-                        onStartOverlay = {
-                            val intent = Intent(this, FloatingOverlayService::class.java)
-                            startForegroundService(intent)
-                        },
-                        onStopAll = {
-                            val stopIntent = Intent(this, FloatingOverlayService::class.java).apply {
-                                action = FloatingOverlayService.ACTION_STOP
-                            }
-                            startService(stopIntent)
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0F1219)) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(top = 24.dp)
+                        ) {
+                            Text("BASHKA STUDIO", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD700), letterSpacing = 2.sp)
+                            Text("AUTO CLICKER PRO", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF00F0FF), letterSpacing = 1.sp)
+                            Text("Multi-Target Neon Edition", fontSize = 13.sp, color = Color(0xFF8B949E), modifier = Modifier.padding(top = 4.dp))
                         }
-                    )
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                            PermissionCard(
+                                title = "Overlay Permission",
+                                description = "Draws the vertical toolbar and neon glowing tap markers over other apps.",
+                                isGranted = isOverlayGranted,
+                                onGrantClick = {
+                                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                                },
+                                onRefreshClick = { checkPermissions() }
+                            )
+                            PermissionCard(
+                                title = "Accessibility Service",
+                                description = "Dispatches real system taps across apps without root access.",
+                                isGranted = isAccessibilityGranted,
+                                onGrantClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                                onRefreshClick = { checkPermissions() }
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            val allGranted = isOverlayGranted && isAccessibilityGranted
+                            Button(
+                                onClick = {
+                                    if (allGranted) {
+                                        startService(Intent(this@MainActivity, OverlayService::class.java).apply { action = OverlayService.ACTION_START })
+                                    }
+                                },
+                                enabled = allGranted,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (allGranted) Color(0xFF00F0FF) else Color(0x3300F0FF),
+                                    disabledContainerColor = Color(0x1F00F0FF)
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().height(56.dp)
+                                    .shadow(if (allGranted) 12.dp else 0.dp, ambientColor = Color(0xFF00F0FF), spotColor = Color(0xFF00F0FF))
+                            ) {
+                                Text(
+                                    text = if (allGranted) "LAUNCH FLOATING PANEL" else "GRANT PERMISSIONS TO LAUNCH",
+                                    fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                    color = if (allGranted) Color(0xFF0B0E14) else Color(0x66FFFFFF)
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    startService(Intent(this@MainActivity, OverlayService::class.java).apply { action = OverlayService.ACTION_STOP })
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF21262D)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text("STOP SERVICE", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFFFF453A))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -81,160 +127,57 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        OverlayController.setAccessibilityConnected(BashkaAccessibilityService.instance != null)
+        checkPermissions()
+    }
+
+    private fun checkPermissions() {
+        isOverlayGranted = Settings.canDrawOverlays(this)
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_GENERIC)
+        isAccessibilityGranted = enabledServices.any { it.resolveInfo.serviceInfo.packageName == packageName }
     }
 }
 
 @Composable
-private fun BashkaDashboard(
-    hasOverlayPermission: () -> Boolean,
-    onRequestOverlay: () -> Unit,
-    onRequestAccessibility: () -> Unit,
-    onStartOverlay: () -> Unit,
-    onStopAll: () -> Unit
+private fun PermissionCard(
+    title: String,
+    description: String,
+    isGranted: Boolean,
+    onGrantClick: () -> Unit,
+    onRefreshClick: () -> Unit
 ) {
-    val config by OverlayController.config.collectAsState()
-    val points by OverlayController.points.collectAsState()
-    val state by OverlayController.executionState.collectAsState()
-    val taps by OverlayController.completedTaps.collectAsState()
-    val overlayActive by OverlayController.overlayActive.collectAsState()
-    val a11yReady by OverlayController.accessibilityConnected.collectAsState()
-
-    val overlayGranted = hasOverlayPermission()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Text(
-            text = "BASHKA STUDIO AUTO CLICKER",
-            style = MaterialTheme.typography.headlineSmall,
-            color = BashkaGoldBright,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Authorized cross-app UI testing via Android AccessibilityService.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFFB5B5C0)
-        )
-
-        BashkaCard(title = "Transparent Permissions") {
-            Text(
-                text = "• Overlay Permission: ${if (overlayGranted) "GRANTED" else "REQUIRED"} — Draws the movable black-and-gold toolbar and numbered tap markers above other apps.",
-                color = Color.White
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "• Accessibility Service: ${if (a11yReady) "CONNECTED" else "REQUIRED"} — Dispatches real system tap gestures across apps. Not for fake likes, gifts, votes, views, or battle scores.",
-                color = Color.White
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = onRequestOverlay,
-                    border = BorderStroke(1.dp, BashkaGold),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Overlay Settings", color = BashkaGoldBright)
-                }
-                OutlinedButton(
-                    onClick = onRequestAccessibility,
-                    border = BorderStroke(1.dp, BashkaGold),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Accessibility", color = BashkaGoldBright)
-                }
-            }
-        }
-
-        BashkaCard(title = "Tap Sequence & Timing") {
-            Text("Interval: ${config.globalIntervalMs} ms", color = BashkaGoldBright)
-            Slider(
-                value = config.globalIntervalMs.toFloat(),
-                onValueChange = { v ->
-                    OverlayController.updateConfig { it.copy(globalIntervalMs = v.toLong().coerceIn(50L, 5000L)) }
-                },
-                valueRange = 50f..5000f
-            )
-
-            Text(
-                text = "Repeat Cycles: ${if (config.repeatCount == 0) "Until STOP/Duration" else config.repeatCount.toString()}",
-                color = BashkaGoldBright
-            )
-            Slider(
-                value = config.repeatCount.toFloat(),
-                onValueChange = { v ->
-                    OverlayController.updateConfig { it.copy(repeatCount = v.toInt()) }
-                },
-                valueRange = 0f..500f
-            )
-
-            Text(
-                text = "Session Duration: ${if (config.sessionDurationSec == 0L) "Unlimited" else "${config.sessionDurationSec}s"}",
-                color = BashkaGoldBright
-            )
-            Slider(
-                value = config.sessionDurationSec.toFloat(),
-                onValueChange = { v ->
-                    OverlayController.updateConfig { it.copy(sessionDurationSec = v.toLong()) }
-                },
-                valueRange = 0f..600f
-            )
-        }
-
-        BashkaCard(title = "Live Session") {
-            Text("State: $state  |  Points: ${points.size}  |  Dispatched Taps: $taps", color = Color.White)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onStartOverlay,
-                    enabled = overlayGranted && !overlayActive,
-                    colors = ButtonDefaults.buttonColors(containerColor = BashkaGold, contentColor = BashkaBlack),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Launch Floating Panel", fontWeight = FontWeight.Bold)
-                }
-                Button(
-                    onClick = onStopAll,
-                    colors = ButtonDefaults.buttonColors(containerColor = BashkaDanger, contentColor = Color.White),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("EMERGENCY STOP", fontWeight = FontWeight.Bold)
-                }
-            }
-            if (overlayActive && a11yReady) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            val next = if (state == ExecutionState.RUNNING) ExecutionState.PAUSED else ExecutionState.RUNNING
-                            OverlayController.setExecutionState(next)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = BashkaGoldBright, contentColor = BashkaBlack),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(if (state == ExecutionState.RUNNING) "Pause" else "Start / Resume")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BashkaCard(title: String, content: @Composable () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = BashkaSurface),
-        border = BorderStroke(1.dp, BashkaGold.copy(alpha = 0.65f)),
+    Box(
         modifier = Modifier.fillMaxWidth()
+            .background(Color(0xFF161B22), RoundedCornerShape(14.dp))
+            .border(1.dp, if (isGranted) Color(0xFF00FF88) else Color(0xFFFFD700).copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+            .padding(16.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(title, color = BashkaGold, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            content()
+        Column {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Box(modifier = Modifier.background(if (isGranted) Color(0x2200FF88) else Color(0x22FFD700), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(if (isGranted) "CONNECTED" else "REQUIRED", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isGranted) Color(0xFF00FF88) else Color(0xFFFFD700))
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(description, fontSize = 12.sp, color = Color(0xFF8B949E))
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = onGrantClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isGranted) Color(0xFF21262D) else Color(0xFFFFD700),
+                        contentColor = if (isGranted) Color(0xFF00FF88) else Color(0xFF0B0E14)
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (isGranted) "Permission Granted" else "Configure Settings", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onRefreshClick, shape = RoundedCornerShape(10.dp)) {
+                    Text("↻", color = Color(0xFF00F0FF), fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

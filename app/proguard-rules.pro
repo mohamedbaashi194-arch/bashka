@@ -1,1 +1,1 @@
--keep class com.bashkastudio.autoclicker.service.** { *; }
+-keep class com.bashkastudio.autoclicker.** { *; }
