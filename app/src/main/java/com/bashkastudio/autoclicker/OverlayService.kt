@@ -14,10 +14,17 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
+/**
+ * Neon Edition overlay: vertical toolbar on the right edge
+ * (play / add / shape / remove / settings / move) with glowing,
+ * sparkling tap points.
+ */
 class OverlayService : Service() {
 
     companion object {
@@ -31,6 +38,7 @@ class OverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var isPlaying = false
     private var intervalMs = 1000L
+    private var squareShape = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,6 +61,9 @@ class OverlayService : Service() {
         else
             @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     private fun showToolbar() {
         if (toolbarView != null) return
 
@@ -64,25 +75,28 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            x = 16
+            x = dp(4)
             y = 0
         }
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(10, 14, 10, 14)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(6), dp(10), dp(6), dp(10))
+            elevation = dp(16).toFloat()
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E60B0E14"))
-                cornerRadius = 28f
-                setStroke(3, Color.parseColor("#00F0FF"))
+                setColor(Color.parseColor("#E6050810"))
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(2), Color.parseColor("#00F0FF"))
             }
         }
 
-        val btnDrag = makeIconButton("✥", "#00F0FF")
-        val btnPlay = makeIconButton("▶", "#00FF88")
-        val btnAdd = makeIconButton("+", "#00F0FF")
-        val btnRemove = makeIconButton("−", "#FF453A")
-        val btnClose = makeIconButton("×", "#FFD700")
+        val btnPlay = makeNeonButton("▶", "#2979FF", "#00F0FF")
+        val btnAdd = makeNeonButton("+", "#00E676", "#00FF88")
+        val btnShape = makeNeonButton("↷", "#FF9100", "#FFB300")
+        val btnRemove = makeNeonButton("−", "#FF1744", "#FF5252")
+        val btnSettings = makeNeonButton("⚙", "#90A4AE", "#00F0FF")
+        val btnMove = makeNeonButton("✥", "#ECEFF1", "#00F0FF")
 
         btnPlay.setOnClickListener {
             if (isPlaying) {
@@ -93,26 +107,59 @@ class OverlayService : Service() {
                 isPlaying = true
                 btnPlay.text = "⏸"
                 runSequence()
+            } else {
+                Toast.makeText(this, "Add a tap point first (+)", Toast.LENGTH_SHORT).show()
             }
         }
 
         btnAdd.setOnClickListener {
             val number = tapPoints.size + 1
-            val pt = NeonTapPointView(this, number, 360 + (number * 24), 700 + (number * 24))
+            val metrics = resources.displayMetrics
+            val pt = NeonTapPointView(
+                this, number,
+                metrics.widthPixels / 2 - dp(32) + (number * dp(18)),
+                metrics.heightPixels / 2 - dp(32) + (number * dp(18)),
+                squareShape
+            )
             tapPoints.add(pt)
             windowManager.addView(pt, pt.params)
+            pt.startSparkle()
+        }
+
+        // Orange curved arrow: switch tap points circle <-> square.
+        btnShape.setOnClickListener {
+            squareShape = !squareShape
+            tapPoints.forEach { it.setShape(squareShape) }
+            Toast.makeText(
+                this,
+                if (squareShape) "Tap point: SQUARE" else "Tap point: CIRCLE",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         btnRemove.setOnClickListener {
             if (tapPoints.isNotEmpty()) {
                 val last = tapPoints.removeAt(tapPoints.size - 1)
+                last.stopSparkle()
                 windowManager.removeView(last)
+                // Renumber remaining points.
+                tapPoints.forEachIndexed { i, pt -> pt.setNumber(i + 1) }
             }
         }
 
-        btnClose.setOnClickListener { stopSelf() }
+        // Gear: cycle the tap interval.
+        btnSettings.setOnClickListener {
+            intervalMs = when (intervalMs) {
+                1000L -> 500L
+                500L -> 250L
+                250L -> 2000L
+                else -> 1000L
+            }
+            Toast.makeText(this, "Interval: $intervalMs ms", Toast.LENGTH_SHORT).show()
+        }
 
-        btnDrag.setOnTouchListener(object : View.OnTouchListener {
+        // Move handle: drag the whole toolbar.
+        btnMove.setOnTouchListener(object : View.OnTouchListener {
             private var startX = 0
             private var startY = 0
             private var touchX = 0f
@@ -133,24 +180,22 @@ class OverlayService : Service() {
             }
         })
 
-        listOf(btnDrag, btnPlay, btnAdd, btnRemove, btnClose).forEach { bar.addView(it) }
+        listOf(btnPlay, btnAdd, btnShape, btnRemove, btnSettings, btnMove)
+            .forEach { bar.addView(it) }
         toolbarView = bar
         windowManager.addView(bar, params)
     }
 
-    private fun makeIconButton(label: String, colorHex: String): TextView =
+    private fun makeNeonButton(label: String, colorHex: String, glowHex: String): TextView =
         TextView(this).apply {
             text = label
-            textSize = 20f
+            textSize = 26f
             setTextColor(Color.parseColor(colorHex))
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#161B22"))
-                cornerRadius = 20f
-                setStroke(2, Color.parseColor(colorHex))
-            }
-            layoutParams = LinearLayout.LayoutParams(96, 96).apply {
-                setMargins(0, 6, 0, 6)
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            setShadowLayer(18f, 0f, 0f, Color.parseColor(glowHex))
+            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52)).apply {
+                setMargins(0, dp(4), 0, dp(4))
             }
         }
 
@@ -176,22 +221,33 @@ class OverlayService : Service() {
         isPlaying = false
         handler.removeCallbacksAndMessages(null)
         toolbarView?.let { runCatching { windowManager.removeView(it) } }
-        tapPoints.forEach { runCatching { windowManager.removeView(it) } }
+        tapPoints.forEach {
+            it.stopSparkle()
+            runCatching { windowManager.removeView(it) }
+        }
         tapPoints.clear()
         super.onDestroy()
     }
 }
 
+/**
+ * Neon glowing tap point: bright cyan ring with a soft glow, gold inner
+ * ring, orange number, and a continuous sparkling pulse animation.
+ */
 private class NeonTapPointView(
     context: Context,
     number: Int,
     startX: Int,
-    startY: Int
+    startY: Int,
+    private var square: Boolean
 ) : FrameLayout(context) {
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     val params = WindowManager.LayoutParams(
-        148,
-        148,
+        dp(72),
+        dp(72),
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else
@@ -204,29 +260,36 @@ private class NeonTapPointView(
         y = startY
     }
 
-    private val ring = View(context).apply {
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#2200F0FF"))
-            setStroke(8, Color.parseColor("#00F0FF"))
-        }
-    }
-
-    private val center = TextView(context).apply {
-        text = number.toString()
-        textSize = 20f
-        setTextColor(Color.WHITE)
-        gravity = Gravity.CENTER
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#CC0F1219"))
-            setStroke(4, Color.parseColor("#FFD700"))
-        }
-    }
+    private val glowRing = View(context)
+    private val ring = View(context)
+    private val center = TextView(context)
+    private var sparkling = false
 
     init {
-        addView(ring, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        addView(center, LayoutParams(96, 96, Gravity.CENTER))
+        setLayerType(LAYER_TYPE_SOFTWARE, null)
+
+        glowRing.apply {
+            setLayerType(LAYER_TYPE_SOFTWARE, null)
+            background = ringDrawable("#3300F0FF", "#00F0FF", dp(3))
+            elevation = dp(18).toFloat()
+        }
+        ring.apply {
+            setLayerType(LAYER_TYPE_SOFTWARE, null)
+            background = ringDrawable("#2600F0FF", "#00F0FF", dp(4))
+        }
+        center.apply {
+            text = number.toString()
+            textSize = 22f
+            setTextColor(Color.parseColor("#FF9100"))
+            gravity = Gravity.CENTER
+            setLayerType(LAYER_TYPE_SOFTWARE, null)
+            setShadowLayer(16f, 0f, 0f, Color.parseColor("#FFB300"))
+            background = ringDrawable("#E60B0E14", "#FFD700", dp(3))
+        }
+
+        addView(glowRing, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(ring, LayoutParams(dp(60), dp(60), Gravity.CENTER))
+        addView(center, LayoutParams(dp(44), dp(44), Gravity.CENTER))
 
         setOnTouchListener(object : OnTouchListener {
             private var ix = 0; private var iy = 0; private var tx = 0f; private var ty = 0f
@@ -248,10 +311,65 @@ private class NeonTapPointView(
         })
     }
 
+    private fun ringDrawable(fill: String, stroke: String, strokeWidth: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = if (square) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
+            if (square) cornerRadius = dp(14).toFloat()
+            setColor(Color.parseColor(fill))
+            setStroke(strokeWidth, Color.parseColor(stroke))
+        }
+
+    fun setShape(squareShape: Boolean) {
+        square = squareShape
+        glowRing.background = ringDrawable("#3300F0FF", "#00F0FF", dp(3))
+        ring.background = ringDrawable("#2600F0FF", "#00F0FF", dp(4))
+        center.background = ringDrawable("#E60B0E14", "#FFD700", dp(3))
+    }
+
+    fun setNumber(number: Int) {
+        center.text = number.toString()
+    }
+
+    /** Continuous sparkling glow: ring breathes in/out, center glitters. */
+    fun startSparkle() {
+        if (sparkling) return
+        sparkling = true
+        sparkleLoop()
+    }
+
+    fun stopSparkle() {
+        sparkling = false
+        glowRing.animate().cancel()
+        ring.animate().cancel()
+        center.animate().cancel()
+    }
+
+    private fun sparkleLoop() {
+        if (!sparkling) return
+        glowRing.animate()
+            .scaleX(1.28f).scaleY(1.28f).alpha(0.25f)
+            .setDuration(650)
+            .setInterpolator(AccelerateDecelerateInterpolator())
+            .withEndAction {
+                if (!sparkling) return@withEndAction
+                glowRing.scaleX = 0.92f; glowRing.scaleY = 0.92f; glowRing.alpha = 1f
+                sparkleLoop()
+            }.start()
+        center.animate()
+            .scaleX(1.12f).scaleY(1.12f)
+            .setDuration(650)
+            .setInterpolator(AccelerateDecelerateInterpolator())
+            .withEndAction {
+                if (!sparkling) return@withEndAction
+                center.animate().scaleX(1f).scaleY(1f).setDuration(650).start()
+            }.start()
+    }
+
+    /** Strong flash when this point actually taps. */
     fun pulse() {
         ring.animate()
-            .scaleX(1.45f).scaleY(1.45f).alpha(0f)
-            .setDuration(240)
+            .scaleX(1.5f).scaleY(1.5f).alpha(0f)
+            .setDuration(260)
             .withEndAction {
                 ring.scaleX = 1f; ring.scaleY = 1f; ring.alpha = 1f
             }.start()
