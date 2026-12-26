@@ -21,6 +21,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SimulatorActivity"
+            android:exported="false"
+            android:label="Mock Live Simulator" />
+
         <service
             android:name=".OverlayService"
             android:enabled="true"

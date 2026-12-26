@@ -122,6 +122,16 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 Text("STOP SERVICE", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFFFF453A))
                             }
+                            Button(
+                                onClick = {
+                                    startActivity(Intent(this@MainActivity, SimulatorActivity::class.java))
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF161B22)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text("🎁 MOCK LIVE SIMULATOR", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD700))
+                            }
                         }
                     }
                 }
