@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "BashkaStudioAutoClicker"
+rootProject.name = "BashkaLudoDice"
 include(":app")

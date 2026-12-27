@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bashka Studio Auto Clicker</string>
-    <string name="accessibility_service_description">Dispatches user-configured tap gestures for authorized cross-app UI testing. You control the tap points, timing and start/stop from the floating panel.</string>
+    <string name="app_name">Bashka Ludo 1-6</string>
 </resources>

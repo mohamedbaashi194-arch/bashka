@@ -1,8 +1,15 @@
-# BASHKA STUDIO AUTO CLICKER
+# Bashka Ludo 1-6
 
-Native Android cross-app UI testing auto clicker using Kotlin, Jetpack Compose, `WindowManager` overlays, and `AccessibilityService` (`GestureDescription`).
+Floating 1-6 number panel that stays on top while playing Ludo Star.
+Tap a number to count it, use ROLL for a random 1-6, drag the header to move,
+minimize to a bubble, or close it.
 
-## Build APK
-1. Open `BashkaStudioAutoClicker` in Android Studio (SDK 36, JDK 17).
-2. Run `./gradlew assembleDebug` (or **Build -> Build Bundle(s) / APK(s) -> Build APK(s)**).
-3. Install `app/build/outputs/apk/debug/app-debug.apk` via `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+This is a helper/tracker only. It does not change Ludo Star's dice,
+coins, or gems, and it uses no internet permission.
+
+## Isticmaal
+1. App-ka fur, ogolaanshaha "Draw over other apps" sii.
+2. "Bilow Floating 1-6" taabo.
+3. Ludo Star fur.
+
+Bashka Studio
