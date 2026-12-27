@@ -20,9 +20,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.abs
 import kotlin.random.Random
 
@@ -83,78 +85,145 @@ class FloatingService : Service() {
         root.post { move(params.x, params.y) }
     }
 
+    // Local helper state only; saved across minimize, hide, close and restart
+    private val prefs by lazy { getSharedPreferences("dice", MODE_PRIVATE) }
+    private var selected: Int
+        get() = prefs.getInt("selected", 1)
+        set(v) = prefs.edit().putInt("selected", v).apply()
+    private var locked: Boolean
+        get() = prefs.getBoolean("locked", false)
+        set(v) = prefs.edit().putBoolean("locked", v).apply()
+    private var panelWidth: Int // in dp
+        get() = prefs.getInt("width", 150)
+        set(v) = prefs.edit().putInt("width", v).apply()
+
     private fun showBubble() {
-        val bubble = DieView(this, 6).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(60), dp(60))
-            contentDescription = "Open dice panel"
-            elevation = dp(8).toFloat()
+        val bubble = DieView(this, selected).apply {
+            chosen = locked
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48))
+            contentDescription = "Open dice panel, number $selected"
         }
         draggable(bubble) { showPanel() }
         swap(bubble)
+    }
+
+    private fun small(label: String, action: () -> Unit) = button(label, action).apply {
+        textSize = 11f
+        minHeight = 0
+        minimumHeight = 0
+        setPadding(0, 0, 0, 0)
     }
 
     private fun showPanel() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(12), dp(8), dp(12), dp(12))
-            background = rounded(Color.parseColor("#F21D1B31"), 20)
-            layoutParams = FrameLayout.LayoutParams(dp(260), FrameLayout.LayoutParams.WRAP_CONTENT)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = rounded(Color.parseColor("#F21D1B31"), 14)
         }
-        val title = TextView(this).apply {
-            text = "🎲 Dice Helper  ⠿"
-            textSize = 17f
+        fun label(t: String, size: Float) = TextView(this).apply {
+            text = t
+            textSize = size
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setPadding(0, dp(8), 0, dp(8))
         }
+        val title = label("⠿ Dice", 13f).apply { setPadding(0, dp(4), 0, dp(4)) }
         draggable(title) {}
         panel.addView(title, LinearLayout.LayoutParams(-1, -2))
 
-        val big = DieView(this, 1)
-        panel.addView(big, LinearLayout.LayoutParams(dp(96), dp(96)))
+        val big = DieView(this, selected)
+        val status = label("", 12f)
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(big, LinearLayout.LayoutParams(dp(36), dp(36)))
+        top.addView(status, LinearLayout.LayoutParams(0, -2, 1f))
+        panel.addView(top, LinearLayout.LayoutParams(-1, -2))
 
         val dice = mutableListOf<DieView>()
-        fun select(n: Int) {
-            big.value = n
-            dice.forEach { it.chosen = it.value == n }
-        }
         var rolling = false
+        lateinit var lock: Button
+        fun refresh() {
+            big.value = selected
+            big.chosen = locked
+            dice.forEach { it.chosen = it.value == selected }
+            status.text = if (locked) "🔒 Locked: $selected" else "Selected: $selected"
+            lock.text = if (locked) "Unlock" else "Lock"
+        }
+
         for (row in 0..1) {
             val line = LinearLayout(this).apply { gravity = Gravity.CENTER }
             for (col in 1..3) {
                 val die = DieView(this, row * 3 + col)
-                die.setOnClickListener { if (!rolling) select(die.value) }
+                // A tap is a manual change, so it also works while locked
+                die.setOnClickListener { if (!rolling) { selected = die.value; refresh() } }
                 dice.add(die)
-                line.addView(die, LinearLayout.LayoutParams(dp(56), dp(56)).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+                line.addView(die)
             }
             panel.addView(line)
         }
 
-        panel.addView(button("Roll") {
-            if (rolling) return@button
-            rolling = true
-            dice.forEach { it.chosen = false }
-            big.animate().rotationBy(720f).setDuration(700).start()
-            var frames = 10
-            handler.post(object : Runnable {
-                override fun run() {
-                    big.value = Random.nextInt(1, 7)
-                    if (--frames > 0) handler.postDelayed(this, 70)
-                    else { rolling = false; select(big.value) }
-                }
-            })
-        }, LinearLayout.LayoutParams(-1, -2))
+        val actions = LinearLayout(this)
+        lock = small("Lock") { if (!rolling) { locked = !locked; refresh() } }
+        val roll = small("Roll") {
+            if (locked) {
+                Toast.makeText(this, "Unlock to roll", Toast.LENGTH_SHORT).show()
+            } else if (!rolling) {
+                rolling = true
+                big.animate().rotationBy(720f).setDuration(700).start()
+                var frames = 10
+                handler.post(object : Runnable {
+                    override fun run() {
+                        big.value = Random.nextInt(1, 7)
+                        if (--frames > 0) handler.postDelayed(this, 70)
+                        else { rolling = false; selected = big.value; refresh() }
+                    }
+                })
+            }
+        }
+        fun cell() = LinearLayout.LayoutParams(0, dp(32), 1f).apply { setMargins(dp(1), dp(2), dp(1), 0) }
+        actions.addView(lock, cell())
+        actions.addView(roll, cell())
+        panel.addView(actions, LinearLayout.LayoutParams(-1, -2))
 
         val controls = LinearLayout(this)
-        fun control(label: String, action: () -> Unit) = controls.addView(
-            button(label) { handler.removeCallbacksAndMessages(null); action() },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), dp(8), dp(2), 0) }
+        fun control(t: String, action: () -> Unit) = controls.addView(
+            small(t) { handler.removeCallbacksAndMessages(null); action() }, cell()
         )
         control("Min") { showBubble() }
         control("Hide") { hide() }
-        control("Close") { stopSelf() }
+        control("✕") { stopSelf() }
         panel.addView(controls, LinearLayout.LayoutParams(-1, -2))
+
+        // Scales the panel and dice without rebuilding, so the drag is not interrupted
+        fun resize(w: Int) {
+            panel.layoutParams = FrameLayout.LayoutParams(dp(w), -2)
+            val size = dp((w - 12) / 3 - 4)
+            dice.forEach {
+                it.layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+            }
+        }
+
+        val handle = label("◢", 18f).apply {
+            contentDescription = "Drag to resize"
+            setPadding(dp(16), dp(2), dp(2), 0)
+        }
+        var downX = 0f
+        var startWidth = 0
+        handle.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; startWidth = panelWidth }
+                MotionEvent.ACTION_MOVE -> {
+                    val delta = ((e.rawX - downX) / resources.displayMetrics.density).toInt()
+                    panelWidth = (startWidth + delta).coerceIn(140, 260)
+                    resize(panelWidth)
+                }
+                MotionEvent.ACTION_UP -> root.post { move(params.x, params.y) }
+            }
+            true
+        }
+        panel.addView(handle, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+
+        resize(panelWidth)
+        refresh()
         swap(panel)
     }
 
