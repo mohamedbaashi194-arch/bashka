@@ -1,3 +1,0 @@
-package com.bashka.wadaag
-import android.app.Activity;import android.content.Intent;import android.net.Uri;import android.os.Bundle;import android.webkit.*
-class MainActivity:Activity(){override fun onCreate(s:Bundle?){super.onCreate(s);val w=WebView(this);w.settings.javaScriptEnabled=true;w.settings.domStorageEnabled=true;w.webViewClient=object:WebViewClient(){override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean{val u=r.url.toString();if(u.startsWith("file://"))return false;try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(u)))}catch(e:Exception){};return true}};w.loadUrl("file:///android_asset/index.html");setContentView(w)}}
