@@ -1,5 +1,5 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
-android { namespace="com.bashkastudio.nobel"; compileSdk=35
- defaultConfig { applicationId="com.bashkastudio.nobel"; minSdk=26; targetSdk=35; versionCode=20; versionName="2.0" }
+android { namespace="com.bashkastudio.cleaner"; compileSdk=35
+ defaultConfig { applicationId="com.bashkastudio.cleaner"; minSdk=26; targetSdk=35; versionCode=1; versionName="1.0" }
  compileOptions { sourceCompatibility=JavaVersion.VERSION_17; targetCompatibility=JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget="17" } }
